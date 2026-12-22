@@ -6,3 +6,6 @@ scikit-image==0.26.0
 soundfile==0.14.0
 trimesh==5.2.6
 kokoro-onnx==0.6.1
+matplotlib
+mapbox_earcut
+shapely

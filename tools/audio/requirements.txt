@@ -1,0 +1,6 @@
+# only for regenerating sounds; the game ships the rendered files
+numpy
+scipy
+soundfile>=0.13
+kokoro-onnx>=0.6
+pocketsphinx>=5.0
