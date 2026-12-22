@@ -1,0 +1,8 @@
+bpy==5.3.1
+numpy==2.5.5
+scipy==1.18.1
+pillow==13.0.0
+scikit-image==0.26.0
+soundfile==0.14.0
+trimesh==5.2.6
+kokoro-onnx==0.6.1

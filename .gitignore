@@ -1,0 +1,13 @@
+.godot/
+build/
+*.apk
+*.aab
+*.idsig
+*.keystore
+*.jks
+__pycache__/
+*.pyc
+*.blend1
+/tools/**/cache/
+/shots/
+export_credentials.cfg
