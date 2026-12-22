@@ -21,6 +21,52 @@ def tri_corners(fuv):
     return np.array(t)
 
 
+def cut(m, g):
+    """Split triangles along g = 0. Returns the new mesh and a per-face flag: True where g < 0."""
+    f = m["f"]
+    g = np.where(np.abs(g) < 1e-7, 1e-7, g)
+    s = g[f] < 0
+    n = s.sum(1)
+    whole = (n == 0) | (n == 3)
+    faces, flag = [f[whole]], [n[whole] == 3]
+    keys = [k for k in m if k != "f"]
+    new = {k: [m[k]] for k in keys}
+    base, edge = len(m["v"]), {}
+    def mid(a, b):
+        nonlocal base
+        k = (min(a, b), max(a, b))
+        if k not in edge:
+            t = g[k[0]] / (g[k[0]] - g[k[1]])
+            for q in keys:
+                new[q].append((m[q][k[0]] * (1 - t) + m[q][k[1]] * t)[None])
+            edge[k] = base
+            base += 1
+        return edge[k]
+    out, fl = [], []
+    for t, ss in zip(f[~whole], s[~whole]):
+        lone = ss.sum() == 1
+        i = int(np.nonzero(ss == lone)[0][0])
+        a, b, c = int(t[i]), int(t[(i + 1) % 3]), int(t[(i + 2) % 3])
+        ab, ac = mid(a, b), mid(a, c)
+        out += [(a, ab, ac), (ab, b, c), (ab, c, ac)]
+        fl += [lone, not lone, not lone]
+    if out:
+        faces.append(np.array(out)); flag.append(np.array(fl))
+    r = {k: np.concatenate(new[k]) for k in keys}
+    r["f"] = np.concatenate(faces)
+    if "n" in r:
+        r["n"] = r["n"] / np.maximum(np.linalg.norm(r["n"], axis=1, keepdims=True), 1e-9)
+    return r, np.concatenate(flag).astype(bool)
+
+
+def subset(m, faces):
+    f = m["f"][faces]
+    u, inv = np.unique(f, return_inverse=True)
+    r = {k: x[u] for k, x in m.items() if k != "f"}
+    r["f"] = inv.reshape(-1, 3)
+    return r
+
+
 class Body:
     """Everything a suit needs to know about the wearer."""
 
@@ -156,6 +202,21 @@ class Layer:
         mv = np.linalg.norm(tb, axis=1) / size * 1000
         self.mu = r.fill(np.where(r.mask, mu[r.tri], 0)).astype(np.float32)
         self.mv = r.fill(np.where(r.mask, mv[r.tri], 0)).astype(np.float32)
+
+    def corners(self):
+        """One vertex per (position, uv) pair, as a GPU wants them."""
+        key = np.c_[self.f.reshape(-1), np.round(self.uv.reshape(-1, 2) * 65536).astype(np.int64)]
+        u, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
+        i = u[:, 0].astype(int)
+        return {"v": self.v[i], "n": self.n[i], "w": self.w[i], "uv": self.uv.reshape(-1, 2)[first], "f": inv.reshape(-1, 3)}
+
+    def export(self, *keep):
+        """The wearable mesh, trimmed cleanly where any of the keep functions is positive."""
+        m = self.corners()
+        for g in keep:
+            m, inside = cut(m, g(m["v"]))
+            m = subset(m, inside)
+        return m
 
     def ao(self, rays=48, reach=0.35, extra=None):
         """Ambient occlusion per vertex, spread over the texture."""

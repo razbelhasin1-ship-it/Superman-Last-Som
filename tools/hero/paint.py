@@ -51,7 +51,8 @@ class Raster:
         self.mask = tri >= 0
         # grow islands outwards so filtering never samples the void
         self.src = ndi.distance_transform_edt(~self.mask, return_distances=False, return_indices=True)
-        self.tri, self.bary = tri, np.clip(bary, 0, 1)
+        bary = np.clip(bary, 0, 1)
+        self.tri, self.bary = tri, bary / np.maximum(bary.sum(-1, keepdims=True), 1e-6)
 
     def attr(self, corner):
         """Interpolate a per-corner attribute (n,3,...) over the texture."""

@@ -133,10 +133,25 @@ def grid(lo, hi, res):
     return np.stack(np.meshgrid(*ax, indexing="ij"), -1), lo
 
 
+def narrow(p, fn, res, step=4):
+    """Evaluate fn exactly only near its surface; a coarse pass decides where that is."""
+    from scipy.ndimage import map_coordinates
+    n = np.array(p.shape[:3])
+    if n.min() < step * 2:
+        return fn(p)
+    ix = [np.unique(np.r_[np.arange(0, k, step), k - 1]) for k in n]
+    dc = fn(p[np.ix_(*ix)])
+    co = [np.interp(np.arange(k), i, np.arange(len(i))) for k, i in zip(n, ix)]
+    d = map_coordinates(dc, np.meshgrid(*co, indexing="ij"), order=1)
+    near = np.abs(d) < step * res * 1.35
+    d[near] = fn(p[near])
+    return d
+
+
 def mesh_sdf(lo, hi, res, fn, tris=None, smooth=1):
     """Evaluate fn on a grid and return (verts, faces). tris = simplification target."""
     p, o = grid(lo, hi, res)
-    d = fn(p)
+    d = narrow(p, fn, res)
     v, f, _, _ = measure.marching_cubes(d, 0.0, gradient_direction="descent")
     v = v * res + o
     if smooth:
